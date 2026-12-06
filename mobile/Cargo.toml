@@ -34,7 +34,7 @@ egui_extras = { workspace = true }
 serde = { version = "1.0", default-features = false, features = ["derive"], optional = true }
 serde_json = { version = "1.0", features = ["std"], optional = true }
 serde_yaml = "0.9"
-egui-material3 = { workspace = true }
+egui-material3 = { workspace = true, features = ["glow"] }
 egui-i18n = { version = "0.1.2", features = ["fluent"] }
 egui-async = "0.2"
 # downloads dependencies
@@ -93,12 +93,14 @@ objc2-avf-audio = { version = "0.3.2", features = ["AVAudioSession", "AVAudioSes
 gtk = "0.18"
 gdk = "0.18"
 eframe = { workspace = true, default-features = false, features = ["default_fonts","glow","x11", "wayland"] }
+egui-material3 = { workspace = true, features = ["x11", "wayland"] }
 
 # FreeBSD-specific dependencies (similar to Linux)
 [target.'cfg(target_os = "freebsd")'.dependencies]
 gtk = "0.18"
 gdk = "0.18"
 eframe = { workspace = true, default-features = false, features = ["default_fonts","glow","x11", "wayland"] }
+egui-material3 = { workspace = true, features = ["x11"] }
 
 # Windows-specific dependencies
 # NOTE: the `windows` crate (COM IShellLink shortcut creation) was removed
