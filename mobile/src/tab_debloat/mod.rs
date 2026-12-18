@@ -172,7 +172,13 @@ impl TabDebloat {
             &vm_state.uad_ng_lists,
         );
 
-        self.state.uninstall_confirm_dialog.show(ui.ctx());
+        if self.state.uninstall_confirm_dialog.show(ui.ctx()) {
+            let packages = self.state.uninstall_confirm_dialog.packages.clone();
+            let device = self.state.selected_device.clone().unwrap_or_default();
+            if let Err(e) = viewmodel.batch_uninstall(packages, device) {
+                log::error!("Failed to uninstall: {}", e);
+            }
+        }
     }
 
     /// Render mobile view (<800px)

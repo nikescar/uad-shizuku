@@ -2152,7 +2152,7 @@ impl UadShizukuApp {
             let mut should_close = false;
 
             dialog("install_dialog", &title, &mut self.install_dialog_open)
-                .content(|ui| {
+                .content(|ui, _open| {
                     ui.label(&self.install_message);
                     ui.add_space(16.0);
 
@@ -3995,7 +3995,7 @@ impl UadShizukuApp {
                 &tr!("loading-packages"),
                 &mut self.package_loading_dialog_open,
             )
-            .content(|ui| {
+            .content(|ui, _open| {
                 ui.vertical_centered(|ui| {
                     ui.set_max_width(400.0);
                 });
