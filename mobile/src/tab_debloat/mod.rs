@@ -170,6 +170,7 @@ impl TabDebloat {
             ui.ctx(),
             &vm_state.filtered_packages,
             &vm_state.uad_ng_lists,
+            Some(vm_state),
         );
 
         if self.state.uninstall_confirm_dialog.show(ui.ctx()) {
@@ -214,6 +215,7 @@ impl TabDebloat {
             ui.ctx(),
             &vm_state.filtered_packages,
             &vm_state.uad_ng_lists,
+            Some(vm_state),
         );
 
         self.state.uninstall_confirm_dialog.show(ui.ctx());

@@ -4,7 +4,7 @@ use crate::dlg_uninstall_confirm::DlgUninstallConfirm;
 pub use crate::tab_apps_control_stt::*;
 use eframe::egui;
 use egui_i18n::tr;
-use egui_material3::{data_table, icon_button_standard, DataTableCell};
+use egui_material3::{data_table, icon_button_standard, DataTableCell, MaterialButton};
 
 // SVG icons as constants (moved to svg_stt.rs)
 use crate::material_symbol_icons::{
@@ -1079,7 +1079,7 @@ impl TabAppsControl {
                 }
             }
             crate::clipboard_popup::show_clipboard_popup(ui, &response, &mut self.text_filter);
-            if !self.text_filter.is_empty() && ui.button("✕").clicked() {
+            if !self.text_filter.is_empty() && ui.add(MaterialButton::text("✕")).clicked() {
                 self.text_filter.clear();
             }
         });
@@ -1648,7 +1648,7 @@ impl TabAppsControl {
 
         // Show package details dialog
         self.package_details_dialog
-            .show(ui.ctx(), &self.installed_packages, &None);
+            .show(ui.ctx(), &self.installed_packages, &None, None);
 
         has_error
     }

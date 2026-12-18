@@ -1,7 +1,7 @@
 pub use crate::dlg_adb_install_stt::*;
 use eframe::egui;
 use egui_i18n::tr;
-use egui_material3::MaterialButton;
+use egui_material3::{dialog::DialogCloseReason, FullScreenDialog, MaterialButton};
 
 impl DlgAdbInstall {
     pub fn new() -> Self {
@@ -20,6 +20,7 @@ impl DlgAdbInstall {
         if !self.open {
             return;
         }
+        let _s = crate::log_capture::LogScope::enter();
 
         let os = std::env::consts::OS;
 
@@ -29,31 +30,10 @@ impl DlgAdbInstall {
         #[cfg(not(target_os = "android"))]
         let title = tr!("install-dlg-adb-title");
 
-        let mut close_clicked = false;
-        let mut retry_clicked = false;
-
-        egui::Window::new(&title)
-            .id(egui::Id::new("adb_install_window"))
-            .title_bar(false)
-            .resizable(true)
-            .collapsible(false)
-            .scroll([false, false])
-            .min_width(500.0)
-            .min_height(400.0)
-            .resize(|r| {
-                r.default_size([
-                    ctx.content_rect().width() - 40.0,
-                    ctx.content_rect().height() - 40.0,
-                ])
-                .max_size([
-                    ctx.content_rect().width() - 40.0,
-                    ctx.content_rect().height() - 40.0,
-                ])
-            })
-            .show(ctx, |ui| {
-                ui.heading(&title);
-                ui.add_space(8.0);
-
+        let mut open = self.open;
+        let response = FullScreenDialog::new(egui::Id::new("adb_install_window"), title, &mut open)
+            .action(tr!("install-dlg-retry"))
+            .show(ctx, |ui, _open| {
                 let max_height = ui.available_height() - 50.0;
 
                 egui::ScrollArea::both()
@@ -73,7 +53,7 @@ impl DlgAdbInstall {
                             ui.label(tr!("install-dlg-step1"));
                             ui.add_space(4.0);
 
-                            if ui.button(tr!("install-dlg-open-play-store")).clicked() {
+                            if ui.add(MaterialButton::filled(tr!("install-dlg-open-play-store"))).clicked() {
                                 crate::android_activity::open_android_vending(
                                     "moe.shizuku.privileged.api",
                                 );
@@ -82,13 +62,13 @@ impl DlgAdbInstall {
                             ui.add_space(8.0);
                             ui.add(egui::Label::new(tr!("install-dlg-step2")).wrap());
                             ui.add_space(4.0);
-                            if ui.button(tr!("install-dlg-open-build-number")).clicked() {
+                            if ui.add(MaterialButton::filled(tr!("install-dlg-open-build-number"))).clicked() {
                                 crate::android_activity::open_build_number_settings();
                             }
                             ui.add_space(4.0);
                             ui.add(egui::Label::new(tr!("install-dlg-step3")).wrap());
                             ui.add_space(4.0);
-                            if ui.button(tr!("install-dlg-open-shizuku")).clicked() {
+                            if ui.add(MaterialButton::filled(tr!("install-dlg-open-shizuku"))).clicked() {
                                 crate::android_activity::open_shizuku_app();
                             }
                             ui.add_space(8.0);
@@ -96,7 +76,7 @@ impl DlgAdbInstall {
                             ui.add_space(8.0);
                             ui.add(egui::Label::new(tr!("install-dlg-step4")).wrap());
                             ui.add_space(4.0);
-                            if ui.button(tr!("install-dlg-open-shizuku")).clicked() {
+                            if ui.add(MaterialButton::filled(tr!("install-dlg-open-shizuku"))).clicked() {
                                 crate::android_activity::open_shizuku_app();
                             }
                             ui.add_space(4.0);
@@ -107,7 +87,7 @@ impl DlgAdbInstall {
                             ui.add_space(8.0);
 
                             let guide_url = tr!("install-dlg-guide-url");
-                            if ui.button(tr!("install-dlg-guide")).clicked() {
+                            if ui.add(MaterialButton::filled_tonal(tr!("install-dlg-guide"))).clicked() {
                                 if let Err(e) = webbrowser::open(&guide_url) {
                                     log::error!("Failed to open installation guide URL: {}", e);
                                 }
@@ -132,7 +112,7 @@ impl DlgAdbInstall {
                             ui.add_space(8.0);
 
                             let guide_url = tr!("install-dlg-guide-url");
-                            if ui.button(tr!("install-dlg-guide")).clicked() {
+                            if ui.add(MaterialButton::filled_tonal(tr!("install-dlg-guide"))).clicked() {
                                 if let Err(e) = webbrowser::open(&guide_url) {
                                     log::error!("Failed to open installation guide URL: {}", e);
                                 }
@@ -140,38 +120,19 @@ impl DlgAdbInstall {
                         }
                     });
 
-                ui.add_space(8.0);
-
-                // Action buttons
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui
-                            .add(MaterialButton::filled(tr!("install-dlg-retry")))
-                            .clicked()
-                        {
-                            retry_clicked = true;
-                        }
-                        if ui.add(MaterialButton::outlined(tr!("close"))).clicked() {
-                            close_clicked = true;
-                        }
-                    });
-                });
             });
 
-        if retry_clicked {
+        if matches!(response.close_reason, Some(DialogCloseReason::Action(0))) {
             self.retry_requested = true;
-            self.close();
         }
-        if close_clicked {
-            self.close();
-        }
+        self.open = open;
 
         // Check if requirements became available
         #[cfg(target_os = "android")]
         {
             use crate::android_shizuku;
             if android_shizuku::shizuku_is_available() {
-                log::info!("Shizuku detected, closing installation dialog");
+                log::info!("[dlg_adb_install] Shizuku detected, closing installation dialog");
                 self.close();
             }
         }
@@ -179,7 +140,7 @@ impl DlgAdbInstall {
         #[cfg(not(target_os = "android"))]
         {
             if which::which("adb").is_ok() {
-                log::info!("ADB detected, closing installation dialog");
+                log::info!("[dlg_adb_install] ADB detected, closing installation dialog");
                 self.close();
             }
         }

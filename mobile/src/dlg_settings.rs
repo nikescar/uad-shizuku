@@ -3,7 +3,7 @@ use crate::LogLevel;
 use crate::Settings;
 use eframe::egui;
 use egui_i18n::tr;
-use egui_material3::{get_global_theme, MaterialButton, MaterialCheckbox, ThemeMode};
+use egui_material3::{dialog::DialogCloseReason, get_global_theme, FullScreenDialog, MaterialButton, MaterialCheckbox, MaterialInput, ThemeMode};
 use sys_locale::get_locale;
 
 impl DlgSettings {
@@ -137,28 +137,14 @@ impl DlgSettings {
         }
 
         self.ensure_system_fonts_loaded(settings);
+        let _s = crate::log_capture::LogScope::enter();
         self.save_clicked = false;
         self.theme_to_apply = None;
 
-        let mut close_clicked = false;
-        let mut save_clicked = false;
-
-        egui::Window::new("Settings")
-            .id(egui::Id::new("settings_window"))
-            .title_bar(false)
-            .resizable(true)
-            .collapsible(false)
-            .scroll([false, false])
-            .min_width(600.0)
-            .min_height(400.0)
-            .resize(|r| {
-                r.default_size(ctx.screen_rect().size())
-                    .max_size(ctx.screen_rect().size())
-            })
-            .show(ctx, |ui| {
-                ui.heading("Settings");
-                ui.add_space(8.0);
-
+        let mut open = self.open;
+        let response = FullScreenDialog::new(egui::Id::new("settings_window"), tr!("settings"), &mut open)
+            .action(tr!("save"))
+            .show(ctx, |ui, _open| {
                 let max_height = ui.available_height() - 50.0;
 
                 egui::ScrollArea::both()
@@ -429,7 +415,7 @@ impl DlgSettings {
 
                         ui.horizontal_wrapped(|ui| {
                             ui.label(tr!("virustotal-api-key"));
-                            let response = ui.text_edit_singleline(&mut self.virustotal_apikey);
+                            let response = ui.add(MaterialInput::outlined(&mut self.virustotal_apikey));
                             #[cfg(target_os = "android")]
                             {
                                 if response.gained_focus() {
@@ -444,7 +430,7 @@ impl DlgSettings {
                                 &response,
                                 &mut self.virustotal_apikey,
                             );
-                            if ui.button(tr!("get-api-key")).clicked() {
+                            if ui.add(MaterialButton::outlined(tr!("get-api-key"))).clicked() {
                                 if let Err(e) =
                                     webbrowser::open("https://www.virustotal.com/gui/my-apikey")
                                 {
@@ -473,7 +459,7 @@ impl DlgSettings {
 
                         ui.horizontal_wrapped(|ui| {
                             ui.label(tr!("hybridanalysis-api-key"));
-                            let response = ui.text_edit_singleline(&mut self.hybridanalysis_apikey);
+                            let response = ui.add(MaterialInput::outlined(&mut self.hybridanalysis_apikey));
                             #[cfg(target_os = "android")]
                             {
                                 if response.gained_focus() {
@@ -488,7 +474,7 @@ impl DlgSettings {
                                 &response,
                                 &mut self.hybridanalysis_apikey,
                             );
-                            if ui.button(tr!("get-api-key")).clicked() {
+                            if ui.add(MaterialButton::outlined(tr!("get-api-key"))).clicked() {
                                 if let Err(e) =
                                     webbrowser::open("https://hybrid-analysis.com/my-account")
                                 {
@@ -518,7 +504,7 @@ impl DlgSettings {
                         ui.horizontal_wrapped(|ui| {
                             ui.label(tr!("hybridanalysis-tag-ignorelist"));
                             let response =
-                                ui.text_edit_singleline(&mut self.hybridanalysis_tag_ignorelist);
+                                ui.add(MaterialInput::outlined(&mut self.hybridanalysis_tag_ignorelist));
                             #[cfg(target_os = "android")]
                             {
                                 if response.gained_focus() {
@@ -655,7 +641,8 @@ impl DlgSettings {
                                 (LogLevel::Trace, "TRACE"),
                             ] {
                                 let selected = current_level == level;
-                                if ui.selectable_label(selected, label).clicked() {
+                                let log_btn = if selected { MaterialButton::filled(label) } else { MaterialButton::filled_tonal(label) };
+                                if ui.add(log_btn).clicked() {
                                     settings.log_level = Self::log_level_to_string(level);
                                     crate::log_capture::update_log_level(&settings.log_level);
                                 }
@@ -667,27 +654,12 @@ impl DlgSettings {
 
                 ui.add_space(8.0);
 
-                // Action buttons
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(MaterialButton::filled(tr!("save"))).clicked() {
-                            log::info!("Settings dialog Save clicked!");
-                            save_clicked = true;
-                        }
-                        if ui.add(MaterialButton::outlined(tr!("cancel"))).clicked() {
-                            log::info!("Settings dialog Cancel clicked!");
-                            close_clicked = true;
-                        }
-                    });
-                });
             });
 
-        if save_clicked {
+        if matches!(response.close_reason, Some(DialogCloseReason::Action(0))) {
+            log::info!("Settings dialog Save clicked!");
             self.save_clicked = true;
-            self.close();
         }
-        if close_clicked {
-            self.close();
-        }
+        self.open = open;
     }
 }

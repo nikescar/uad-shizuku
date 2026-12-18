@@ -757,7 +757,7 @@ impl UadShizukuApp {
                                 ui.label(tr!("rendering-google-play"));
                                 ui.add(progress_bar)
                                     .on_hover_text(tr!("google-play-renderer"));
-                                if ui.button(tr!("stop")).clicked() {
+                                if ui.add(MaterialButton::text(tr!("stop"))).clicked() {
                                     log::info!("Stop Google Play renderer clicked");
                                     queue.clear_queue();
                                 }
@@ -779,7 +779,7 @@ impl UadShizukuApp {
                                     .animate(true);
                                 ui.label(tr!("rendering-fdroid"));
                                 ui.add(progress_bar).on_hover_text(tr!("fdroid-renderer"));
-                                if ui.button(tr!("stop")).clicked() {
+                                if ui.add(MaterialButton::text(tr!("stop"))).clicked() {
                                     log::info!("Stop F-Droid renderer clicked");
                                     queue.clear_queue();
                                 }
@@ -802,7 +802,7 @@ impl UadShizukuApp {
                                 ui.label(tr!("rendering-apkmirror"));
                                 ui.add(progress_bar)
                                     .on_hover_text(tr!("apkmirror-renderer"));
-                                if ui.button(tr!("stop")).clicked() {
+                                if ui.add(MaterialButton::text(tr!("stop"))).clicked() {
                                     log::info!("Stop APKMirror renderer clicked");
                                     queue.clear_queue();
                                 }
@@ -820,7 +820,7 @@ impl UadShizukuApp {
                         ui.horizontal(|ui| {
                             ui.add(progress_bar).on_hover_text(tr!("scanning-packages"));
 
-                            if ui.button(tr!("stop")).clicked() {
+                            if ui.add(MaterialButton::text(tr!("stop"))).clicked() {
                                 log::info!("Stop Virustotal scan clicked");
                                 self.tab_scan_control.vt_scan_state.cancel();
                                 if let Ok(mut cancelled) =
@@ -847,7 +847,7 @@ impl UadShizukuApp {
                         ui.horizontal(|ui| {
                             ui.add(progress_bar).on_hover_text(tr!("scanning-packages"));
 
-                            if ui.button(tr!("stop")).clicked() {
+                            if ui.add(MaterialButton::text(tr!("stop"))).clicked() {
                                 log::info!("Stop Hybrid Analysis scan clicked");
                                 self.tab_scan_control.ha_scan_state.cancel();
                                 if let Ok(mut cancelled) =
@@ -875,7 +875,7 @@ impl UadShizukuApp {
                             ui.add(progress_bar)
                                 .on_hover_text(tr!("calculating-risk-scores"));
 
-                            if ui.button(tr!("stop")).clicked() {
+                            if ui.add(MaterialButton::text(tr!("stop"))).clicked() {
                                 log::info!("Stop IzzyRisk calculation clicked");
                                 self.tab_scan_control.izzyrisk_scan_state.cancel();
                                 if let Ok(mut cancelled) =
@@ -913,7 +913,7 @@ impl UadShizukuApp {
                                         completed, total
                                     ));
 
-                                    if ui.button(tr!("stop")).clicked() {
+                                    if ui.add(MaterialButton::text(tr!("stop"))).clicked() {
                                         log::info!("Stop app operations clicked");
                                         queue.clear_queue();
                                     }
@@ -1672,6 +1672,7 @@ impl UadShizukuApp {
             self.settings.unsafe_app_remove,
             self.settings.expert_app_remove,
             &self.settings.hybridanalysis_tag_ignorelist,
+            self.viewmodel.as_ref().map(|vm| &vm.state),
         );
 
         // Apply category filter and show mobile list dialog
@@ -1959,17 +1960,20 @@ impl UadShizukuApp {
         let packages_for_dialog = shared_store.get_installed_packages();
         let uad_lists_for_dialog = shared_store.get_uad_ng_lists();
 
+        let vm_state_for_dialog = self.viewmodel.as_ref().map(|vm| &vm.state);
         match self.custom_selected {
             // REMOVED: case 1 (tab_debloat_control phased out)
             2 => self.tab_scan_control.package_details_dialog.show(
                 ui.ctx(),
                 &packages_for_dialog,
                 &uad_lists_for_dialog,
+                vm_state_for_dialog,
             ),
             3 => self.tab_apps_control.package_details_dialog.show(
                 ui.ctx(),
                 &packages_for_dialog,
                 &uad_lists_for_dialog,
+                vm_state_for_dialog,
             ),
             // REMOVED: default case (tab_debloat_control phased out)
             _ => {}

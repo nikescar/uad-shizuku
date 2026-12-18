@@ -1,6 +1,7 @@
 //! Shared filter logic for desktop and mobile debloat views
 
 use eframe::egui;
+use egui_material3::MaterialCheckbox;
 
 use super::state::TabDebloatState;
 use crate::viewmodel::ViewModelState;
@@ -281,8 +282,8 @@ pub fn render_options_checkboxes(
 pub fn render_advanced_settings(ui: &mut egui::Ui, local_state: &mut TabDebloatState) {
     ui.label("Advanced");
 
-    ui.checkbox(&mut local_state.unsafe_app_remove, "Unsafe removal");
-    ui.checkbox(&mut local_state.expert_app_remove, "Expert removal");
+    ui.add(MaterialCheckbox::new(&mut local_state.unsafe_app_remove, "Unsafe removal"));
+    ui.add(MaterialCheckbox::new(&mut local_state.expert_app_remove, "Expert removal"));
 }
 
 /// Render device info and package counts

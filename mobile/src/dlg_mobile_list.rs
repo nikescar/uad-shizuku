@@ -8,6 +8,7 @@ use crate::adb::PackageFingerprint;
 pub use crate::dlg_mobile_list_stt::*;
 use crate::viewmodel::ViewModelState;
 use eframe::egui;
+use egui_material3::FullScreenDialog;
 use std::collections::HashMap;
 
 impl DlgMobileList {
@@ -80,6 +81,7 @@ impl DlgMobileList {
         if !self.open {
             return;
         }
+        let _s = crate::log_capture::LogScope::enter();
 
         let window_title = match &self.view_type {
             MobileListViewType::Debloat => {
@@ -111,31 +113,9 @@ impl DlgMobileList {
             }
         };
 
-        let mut close_requested = false;
-        let title = window_title.clone();
-
-        egui::Window::new(window_title)
-            .id(egui::Id::new("mobile_list_window"))
-            .title_bar(false) // Disable default title bar
-            .resizable(true)
-            .collapsible(false)
-            .scroll([false, false])
-            .resize(|r| {
-                r.default_size(ctx.screen_rect().size())
-                    .max_size(ctx.screen_rect().size())
-            })
-            .show(ctx, |ui| {
-                // Custom title bar with heading and close button
-                ui.horizontal(|ui| {
-                    ui.heading(&title);
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button("Close").clicked() {
-                            close_requested = true;
-                        }
-                    });
-                });
-                ui.separator();
-
+        let mut open = self.open;
+        FullScreenDialog::new(egui::Id::new("mobile_list_window"), window_title, &mut open)
+            .show(ctx, |ui, _open| {
                 ui.add_space(8.0);
 
                 // Sync filter state from dialog to tab state
@@ -244,10 +224,7 @@ impl DlgMobileList {
                 }
             });
 
-        if close_requested {
-            self.close();
-            return;
-        }
+        self.open = open;
     }
 }
 

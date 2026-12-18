@@ -9,6 +9,7 @@
 //! The mobile view is optimized for touch interaction and vertical scrolling.
 
 use eframe::egui;
+use egui_material3::{MaterialButton, MaterialCheckbox};
 
 use super::components::package_table_mobile::render_package_table_mobile;
 use super::filter_logic;
@@ -88,7 +89,7 @@ fn render_filter_section(
             }
         }
         crate::clipboard_popup::show_clipboard_popup(ui, &response, &mut local_state.pending_filter_text);
-        if ui.button("Clear").clicked() {
+        if ui.add(MaterialButton::text("Clear")).clicked() {
             local_state.pending_filter_text.clear();
             local_state.applied_filter_text.clear();
             local_state.active_filter.text_filter.clear();
@@ -182,8 +183,8 @@ fn render_filter_section(
     // Line 4: Advanced checkboxes
     ui.horizontal(|ui| {
         ui.label("Advanced");
-        ui.checkbox(&mut local_state.unsafe_app_remove, "Unsafe removal");
-        ui.checkbox(&mut local_state.expert_app_remove, "Expert removal");
+        ui.add(MaterialCheckbox::new(&mut local_state.unsafe_app_remove, "Unsafe removal"));
+        ui.add(MaterialCheckbox::new(&mut local_state.expert_app_remove, "Expert removal"));
     });
 
     // Line 5: Package counts
@@ -198,7 +199,7 @@ fn render_filter_section(
     ui.horizontal(|ui| {
         ui.label(format!("Selected: {}", selection_count));
         ui.add_enabled_ui(selection_count > 0, |ui| {
-            if ui.button("Uninstall").clicked() {
+            if ui.add(MaterialButton::filled("Uninstall")).clicked() {
                 log::info!("Batch uninstall requested for {} packages", selection_count);
                 let package_ids: Vec<String> =
                     local_state.selected_packages.iter().cloned().collect();
@@ -221,7 +222,7 @@ fn render_filter_section(
                     .uninstall_confirm_dialog
                     .open_batch(package_ids, is_system);
             }
-            if ui.button("Disable").clicked() {
+            if ui.add(MaterialButton::filled_tonal("Disable")).clicked() {
                 log::info!("Batch disable requested for {} packages", selection_count);
                 let device = local_state.selected_device.clone().unwrap_or_default();
                 local_state.batch_toggle_confirm.open(
@@ -230,7 +231,7 @@ fn render_filter_section(
                     device,
                 );
             }
-            if ui.button("Enable").clicked() {
+            if ui.add(MaterialButton::filled("Enable")).clicked() {
                 log::info!("Batch enable requested for {} packages", selection_count);
                 let device = local_state.selected_device.clone().unwrap_or_default();
                 local_state.batch_toggle_confirm.open(
@@ -239,11 +240,11 @@ fn render_filter_section(
                     device,
                 );
             }
-            if ui.button("Clear Selection").clicked() {
+            if ui.add(MaterialButton::text("Clear Selection")).clicked() {
                 local_state.selected_packages.clear();
             }
         });
-        if ui.button("Select All").clicked() {
+        if ui.add(MaterialButton::outlined("Select All")).clicked() {
             for pkg in &vm_state.filtered_packages {
                 local_state.selected_packages.insert(pkg.pkg.clone());
             }
@@ -537,7 +538,7 @@ fn render_batch_progress(ui: &mut egui::Ui, local_state: &TabDebloatState) {
                 ui.label("Uninstalling:");
                 ui.add(egui::ProgressBar::new(progress).show_percentage());
                 if let Ok(mut cancelled) = local_state.batch_uninstall_cancelled.try_lock() {
-                    if ui.button("Cancel").clicked() {
+                    if ui.add(MaterialButton::text("Cancel")).clicked() {
                         *cancelled = true;
                     }
                 }
@@ -552,7 +553,7 @@ fn render_batch_progress(ui: &mut egui::Ui, local_state: &TabDebloatState) {
                 ui.label("Disabling:");
                 ui.add(egui::ProgressBar::new(progress).show_percentage());
                 if let Ok(mut cancelled) = local_state.batch_disable_cancelled.try_lock() {
-                    if ui.button("Cancel").clicked() {
+                    if ui.add(MaterialButton::text("Cancel")).clicked() {
                         *cancelled = true;
                     }
                 }
@@ -567,7 +568,7 @@ fn render_batch_progress(ui: &mut egui::Ui, local_state: &TabDebloatState) {
                 ui.label("Enabling:");
                 ui.add(egui::ProgressBar::new(progress).show_percentage());
                 if let Ok(mut cancelled) = local_state.batch_enable_cancelled.try_lock() {
-                    if ui.button("Cancel").clicked() {
+                    if ui.add(MaterialButton::text("Cancel")).clicked() {
                         *cancelled = true;
                     }
                 }

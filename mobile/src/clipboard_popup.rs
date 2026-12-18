@@ -1,4 +1,5 @@
 use egui::{Id, Popup, PopupCloseBehavior, RectAlign, Response, SetOpenCommand};
+use egui_material3::MaterialButton;
 
 /// Show a clipboard context menu popup below a TextEdit when it gains focus.
 /// Uses egui's popup memory so the popup stays open independently of TextEdit focus,
@@ -28,7 +29,7 @@ pub fn show_clipboard_popup(_ui: &egui::Ui, response: &Response, text: &mut Stri
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .layout(egui::Layout::top_down_justified(egui::Align::Min))
         .show(|ui| {
-            if ui.button("Copy").clicked() {
+            if ui.add(MaterialButton::text("Copy")).clicked() {
                 let copy_text = {
                     let mut sel: Option<String> = None;
                     if let Some(state) = egui::TextEdit::load_state(ui.ctx(), response.id) {
@@ -62,7 +63,7 @@ pub fn show_clipboard_popup(_ui: &egui::Ui, response: &Response, text: &mut Stri
             let has_clip = false;
 
             if has_clip {
-                if ui.button("Paste").clicked() {
+                if ui.add(MaterialButton::text("Paste")).clicked() {
                     #[cfg(target_os = "android")]
                     {
                         if let Ok(Some(clip)) = crate::android_clipboard::get_text() {

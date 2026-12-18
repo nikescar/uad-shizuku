@@ -1,6 +1,7 @@
 use crate::uad_shizuku_app::UadNgLists;
 use crate::viewmodel::ViewModelState;
 use eframe::egui;
+use egui_material3::FullScreenDialog;
 
 pub struct DlgPackageInfoMobile {
     pub open: bool,
@@ -45,28 +46,15 @@ impl DlgPackageInfoMobile {
         };
 
         let Some(package) = vm_state.filtered_packages.get(pkg_idx) else {
-            log::error!("Package index {} out of bounds", pkg_idx);
+            log::error!("[dlg_package_info_mobile] Package index {} out of bounds", pkg_idx);
             self.close();
             return;
         };
+        let _s = crate::log_capture::LogScope::enter();
 
         let pkg_id = &package.pkg;
-        let mut close_clicked = false;
-
-        egui::Window::new(format!("Package Info: {}", pkg_id))
-            .id(egui::Id::new("package_info_mobile_window"))
-            .title_bar(true)
-            .resizable(false)
-            .collapsible(false)
-            .scroll([false, true])
-            .fixed_size(ctx.screen_rect().size())
-            .show(ctx, |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    if ui.button("Close").clicked() {
-                        close_clicked = true;
-                    }
-                });
-
+        FullScreenDialog::new(egui::Id::new("package_info_mobile"), pkg_id.as_str(), &mut self.open)
+            .show(ctx, |ui, _open| {
                 ui.add_space(16.0);
 
                 egui::ScrollArea::vertical()
@@ -117,9 +105,6 @@ impl DlgPackageInfoMobile {
                     });
             });
 
-        if close_clicked {
-            self.close();
-        }
     }
 }
 

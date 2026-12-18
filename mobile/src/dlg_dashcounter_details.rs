@@ -11,8 +11,8 @@ use crate::uad_shizuku_app::UadNgLists;
 use eframe::egui;
 use egui_i18n::tr;
 use egui_material3::{
-    data_table, icon_button_standard, show_tooltip_on_hover, DataTableCell, MaterialButton,
-    TooltipPosition,
+    data_table, icon_button_standard, show_tooltip_on_hover, DataTableCell, FullScreenDialog,
+    MaterialButton, TooltipPosition,
 };
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -912,6 +912,7 @@ impl DlgDashCounterDetails {
         unsafe_app_remove: bool,
         expert_app_remove: bool,
         hybridanalysis_tag_ignorelist: &str,
+        vm_state: Option<&crate::viewmodel::ViewModelState>,
     ) {
         if !self.open {
             return;
@@ -920,36 +921,16 @@ impl DlgDashCounterDetails {
         let Some(category) = self.category.clone() else {
             return;
         };
+        let _s = crate::log_capture::LogScope::enter();
 
-        let mut close_clicked = false;
         let title = self.get_window_title(&category);
 
         // Track which package info was clicked
         let clicked_package_idx: Arc<Mutex<Option<usize>>> = Arc::new(Mutex::new(None));
 
-        egui::Window::new(&title)
-            .id(egui::Id::new("dashcounter_details_window"))
-            .title_bar(false)
-            .resizable(true)
-            .collapsible(false)
-            .scroll([false, false])
-            .min_width(800.0)
-            .min_height(600.0)
-            .resize(|r| {
-                r.default_size([
-                    ctx.content_rect().width() - 40.0,
-                    ctx.content_rect().height() - 40.0,
-                ])
-                .max_size([
-                    ctx.content_rect().width() - 40.0,
-                    ctx.content_rect().height() - 40.0,
-                ])
-            })
-            .show(ctx, |ui| {
-                // Show description
-                ui.heading(&title);
-                ui.add_space(10.0);
-
+        let mut open = self.open;
+        FullScreenDialog::new(egui::Id::new("dashcounter_details_window"), &title, &mut open)
+            .show(ctx, |ui, _open| {
                 // Filters (copied from tab_debloat_control.rs)
                 self.render_filter_controls(ui);
 
@@ -1020,6 +1001,7 @@ impl DlgDashCounterDetails {
                                 unsafe_app_remove,
                                 expert_app_remove,
                                 uad_ng_lists,
+                                vm_state,
                             );
                         }
                         DashCounterCategory::HybridAnalysisMalicious
@@ -1037,6 +1019,7 @@ impl DlgDashCounterDetails {
                                 unsafe_app_remove,
                                 expert_app_remove,
                                 uad_ng_lists,
+                                vm_state,
                             );
                         }
                         DashCounterCategory::OffaCategory(_)
@@ -1052,20 +1035,8 @@ impl DlgDashCounterDetails {
                     });
 
                 ui.add_space(8.0);
-
-                // Close button
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(MaterialButton::filled("Close")).clicked() {
-                            close_clicked = true;
-                        }
-                    });
-                });
             });
-
-        if close_clicked {
-            self.close();
-        }
+        self.open = open;
 
         // Handle package details dialog open
         self.handle_package_click(ctx, installed_packages, &clicked_package_idx);
@@ -1099,7 +1070,7 @@ impl DlgDashCounterDetails {
                 }
             }
             crate::clipboard_popup::show_clipboard_popup(ui, &response, &mut self.text_filter);
-            if !self.text_filter.is_empty() && ui.button("X").clicked() {
+            if !self.text_filter.is_empty() && ui.add(MaterialButton::text("X")).clicked() {
                 self.text_filter.clear();
             }
         });
@@ -1764,9 +1735,11 @@ impl DlgDashCounterDetails {
         unsafe_app_remove: bool,
         expert_app_remove: bool,
         uad_ng_lists: &Option<UadNgLists>,
+        vm_state: Option<&crate::viewmodel::ViewModelState>,
     ) {
         let store = get_shared_store();
-        let vt_state = store.get_vt_scanner_state();
+        let vt_state = vm_state
+            .and_then(|s| s.vt_scanner_state.as_ref().cloned());
 
         // Filter packages by VT status
         let mut filtered_packages: Vec<&PackageFingerprint> = installed_packages
@@ -1823,7 +1796,7 @@ impl DlgDashCounterDetails {
 
         // Sort if needed
         if let Some(col) = self.sort_column {
-            self.sort_virustotal_packages(&mut filtered_packages, col);
+            self.sort_virustotal_packages(&mut filtered_packages, col, vm_state);
         }
 
         // Fetch Android package info for all filtered packages (on Android only)
@@ -1984,9 +1957,11 @@ impl DlgDashCounterDetails {
         unsafe_app_remove: bool,
         expert_app_remove: bool,
         uad_ng_lists: &Option<UadNgLists>,
+        vm_state: Option<&crate::viewmodel::ViewModelState>,
     ) {
         let store = get_shared_store();
-        let ha_state = store.get_ha_scanner_state();
+        let ha_state = vm_state
+            .and_then(|s| s.ha_scanner_state.as_ref().cloned());
 
         // Filter packages by HA status
         let mut filtered_packages: Vec<&PackageFingerprint> = installed_packages
@@ -2068,7 +2043,7 @@ impl DlgDashCounterDetails {
 
         // Sort if needed
         if let Some(col) = self.sort_column {
-            self.sort_hybridanalysis_packages(&mut filtered_packages, col);
+            self.sort_hybridanalysis_packages(&mut filtered_packages, col, vm_state);
         }
 
         // Fetch Android package info for all filtered packages (on Android only)
@@ -2917,7 +2892,13 @@ impl DlgDashCounterDetails {
         });
     }
 
-    fn sort_virustotal_packages(&self, packages: &mut [&PackageFingerprint], column: usize) {
+    fn sort_virustotal_packages(
+        &self,
+        packages: &mut [&PackageFingerprint],
+        column: usize,
+        vm_state: Option<&crate::viewmodel::ViewModelState>,
+    ) {
+        let vt_state = vm_state.and_then(|s| s.vt_scanner_state.as_ref().cloned());
         packages.sort_by(|a, b| {
             let ordering = match column {
                 0 => {
@@ -2927,9 +2908,6 @@ impl DlgDashCounterDetails {
                 }
                 1 => {
                     // Sort by VirusTotal button text
-                    let store = get_shared_store();
-                    let vt_state = store.get_vt_scanner_state();
-
                     let text_a = Self::get_vt_sort_key(&a.pkg, &vt_state);
                     let text_b = Self::get_vt_sort_key(&b.pkg, &vt_state);
                     text_a.cmp(&text_b)
@@ -2950,7 +2928,13 @@ impl DlgDashCounterDetails {
         });
     }
 
-    fn sort_hybridanalysis_packages(&self, packages: &mut [&PackageFingerprint], column: usize) {
+    fn sort_hybridanalysis_packages(
+        &self,
+        packages: &mut [&PackageFingerprint],
+        column: usize,
+        vm_state: Option<&crate::viewmodel::ViewModelState>,
+    ) {
+        let ha_state = vm_state.and_then(|s| s.ha_scanner_state.as_ref().cloned());
         packages.sort_by(|a, b| {
             let ordering = match column {
                 0 => {
@@ -2960,9 +2944,6 @@ impl DlgDashCounterDetails {
                 }
                 1 => {
                     // Sort by HybridAnalysis button text
-                    let store = get_shared_store();
-                    let ha_state = store.get_ha_scanner_state();
-
                     let text_a = Self::get_ha_sort_key(&a.pkg, &ha_state);
                     let text_b = Self::get_ha_sort_key(&b.pkg, &ha_state);
                     text_a.cmp(&text_b)
