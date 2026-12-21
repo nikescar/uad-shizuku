@@ -5,6 +5,7 @@
 
 use crate::dlg_package_details::DlgPackageDetails;
 use crate::dlg_uninstall_confirm::DlgUninstallConfirm;
+use egui_material3::{dialog::DialogCloseReason, FullScreenDialog};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
@@ -42,54 +43,38 @@ impl DlgBatchToggleConfirm {
         if !self.open {
             return false;
         }
+        let _s = crate::log_capture::LogScope::enter();
 
-        let mut confirmed = false;
-        let mut cancelled = false;
+        let action = if self.is_enabling { "Enable" } else { "Disable" };
+        let pkg_count = self.package_ids.len();
 
-        let action = if self.is_enabling {
-            "Enable"
-        } else {
-            "Disable"
-        };
+        let mut open = self.open;
+        let response = FullScreenDialog::new(
+            eframe::egui::Id::new("batch_toggle_confirm"),
+            format!("Confirm Batch {}", action),
+            &mut open,
+        )
+        .action("Confirm")
+        .show(ctx, |ui, _open| {
+            ui.label(format!(
+                "Are you sure you want to {} {} packages?",
+                action.to_lowercase(),
+                pkg_count
+            ));
+        });
+        self.open = open;
 
-        eframe::egui::Window::new(format!("Confirm Batch {}", action))
-            .collapsible(false)
-            .resizable(false)
-            .show(ctx, |ui| {
-                ui.label(format!(
-                    "Are you sure you want to {} {} packages?",
-                    action.to_lowercase(),
-                    self.package_ids.len()
-                ));
-
-                ui.horizontal(|ui| {
-                    if ui.button("Cancel").clicked() {
-                        cancelled = true;
-                    }
-                    if ui.button("Confirm").clicked() {
-                        confirmed = true;
-                    }
-                });
-            });
-
+        let confirmed = matches!(response.close_reason, Some(DialogCloseReason::Action(0)));
         if confirmed {
             if self.is_enabling {
-                if let Err(e) =
-                    viewmodel.batch_enable(self.package_ids.clone(), self.device.clone())
-                {
-                    log::error!("Failed to batch enable: {}", e);
+                if let Err(e) = viewmodel.batch_enable(self.package_ids.clone(), self.device.clone()) {
+                    log::error!("[tab_debloat_state] Failed to batch enable: {}", e);
                 }
             } else {
-                if let Err(e) =
-                    viewmodel.batch_disable(self.package_ids.clone(), self.device.clone())
-                {
-                    log::error!("Failed to batch disable: {}", e);
+                if let Err(e) = viewmodel.batch_disable(self.package_ids.clone(), self.device.clone()) {
+                    log::error!("[tab_debloat_state] Failed to batch disable: {}", e);
                 }
             }
-            self.open = false;
-        }
-
-        if cancelled {
             self.open = false;
         }
 

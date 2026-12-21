@@ -1692,7 +1692,7 @@ impl TabScanControl {
                 }
             }
             crate::clipboard_popup::show_clipboard_popup(ui, &response, &mut self.text_filter);
-            if !self.text_filter.is_empty() && ui.button("✕").clicked() {
+            if !self.text_filter.is_empty() && ui.add(MaterialButton::text("✕")).clicked() {
                 self.text_filter.clear();
             }
         });
@@ -1716,7 +1716,8 @@ impl TabScanControl {
             } else {
                 format!("{} {}", tr!("col-izzy-risk"), "▼") // Default descending
             };
-            if ui.selectable_label(izzy_selected, izzy_label).clicked() {
+            let izzy_btn = if izzy_selected { MaterialButton::filled(izzy_label) } else { MaterialButton::filled_tonal(izzy_label) };
+            if ui.add(izzy_btn).clicked() {
                 if self.sort_column == Some(1) {
                     self.sort_ascending = !self.sort_ascending;
                 } else {
@@ -1737,7 +1738,8 @@ impl TabScanControl {
             } else {
                 format!("{} {}", tr!("col-virustotal"), "▼") // Default descending
             };
-            if ui.selectable_label(vt_selected, vt_label).clicked() {
+            let vt_btn = if vt_selected { MaterialButton::filled(vt_label) } else { MaterialButton::filled_tonal(vt_label) };
+            if ui.add(vt_btn).clicked() {
                 if self.sort_column == Some(2) {
                     self.sort_ascending = !self.sort_ascending;
                 } else {
@@ -1758,7 +1760,8 @@ impl TabScanControl {
             } else {
                 format!("{} {}", tr!("col-hybrid-analysis"), "▼") // Default descending
             };
-            if ui.selectable_label(ha_selected, ha_label).clicked() {
+            let ha_btn = if ha_selected { MaterialButton::filled(ha_label) } else { MaterialButton::filled_tonal(ha_label) };
+            if ui.add(ha_btn).clicked() {
                 if self.sort_column == Some(3) {
                     self.sort_ascending = !self.sort_ascending;
                 } else {
@@ -2933,7 +2936,7 @@ impl TabScanControl {
         let installed_packages = shared_store.installed_packages.lock().unwrap();
         let uad_ng_lists = shared_store.uad_ng_lists.lock().unwrap();
         self.package_details_dialog
-            .show(ui.ctx(), &installed_packages, &uad_ng_lists);
+            .show(ui.ctx(), &installed_packages, &uad_ng_lists, viewmodel.map(|vm| &vm.state));
     }
 }
 

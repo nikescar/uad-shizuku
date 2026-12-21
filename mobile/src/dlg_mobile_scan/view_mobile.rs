@@ -4,6 +4,7 @@
 //! the dialogs it owns. Filtering is local/synchronous, same as the risk table.
 
 use eframe::egui;
+use egui_material3::{MaterialButton, MaterialCheckbox};
 use std::collections::HashSet;
 
 use super::components::package_table_mobile::render_scan_table_mobile;
@@ -141,7 +142,7 @@ pub fn render(
 
     local_state
         .mobile_info_dialog
-        .show(ctx, installed_packages, &vm_state.uad_ng_lists);
+        .show(ctx, installed_packages, &vm_state.uad_ng_lists, Some(vm_state));
 
     if local_state.uninstall_confirm_dialog.show(ctx) {
         if let (Some(pkg_id), Some(&is_system)) = (
@@ -162,9 +163,9 @@ pub fn render(
 
 fn render_filter_row(ui: &mut egui::Ui, local_state: &mut ScanTableState) {
     ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut local_state.show_only_enabled, "Show only enabled");
+        ui.add(MaterialCheckbox::new(&mut local_state.show_only_enabled, "Show only enabled"));
         ui.add_space(10.0);
-        ui.checkbox(&mut local_state.hide_system_app, "Hide system apps");
+        ui.add(MaterialCheckbox::new(&mut local_state.hide_system_app, "Hide system apps"));
         ui.add_space(10.0);
         ui.label("Filter:");
         let response = ui.add(
@@ -182,7 +183,7 @@ fn render_filter_row(ui: &mut egui::Ui, local_state: &mut ScanTableState) {
             }
         }
         crate::clipboard_popup::show_clipboard_popup(ui, &response, &mut local_state.text_filter);
-        if !local_state.text_filter.is_empty() && ui.button("X").clicked() {
+        if !local_state.text_filter.is_empty() && ui.add(MaterialButton::text("X")).clicked() {
             local_state.text_filter.clear();
         }
     });

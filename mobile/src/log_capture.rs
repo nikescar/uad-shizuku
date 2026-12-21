@@ -1,3 +1,4 @@
+use std::cell::Cell;
 use std::sync::{Arc, OnceLock, RwLock};
 
 /// Target prefixes for noisy transitive dependencies (pulled in by eframe/egui's Linux
@@ -21,9 +22,69 @@ const NOISY_TARGET_PREFIXES: &[&str] = &[
     "tracing::event",
 ];
 
-/// Combined logger that sends logs to both logcat (on Android) and in-app UI capture
+// RFC 5424 §6.2.1 — facility 16 (local0) for local application use.
+// PRI = facility * 8 + severity.
+const FACILITY_LOCAL0: u8 = 16;
+
+/// RFC 5424 severity codes (§6.2.1).
+fn rfc5424_severity(level: log::Level) -> u8 {
+    match level {
+        log::Level::Error => 3, // Error
+        log::Level::Warn => 4,  // Warning
+        log::Level::Info => 6,  // Informational
+        log::Level::Debug => 7, // Debug
+        log::Level::Trace => 7, // Debug (no Trace in RFC 5424)
+    }
+}
+
+fn rfc5424_severity_name(level: log::Level) -> &'static str {
+    match level {
+        log::Level::Error => "ERROR",
+        log::Level::Warn => "WARN",
+        log::Level::Info => "INFO",
+        log::Level::Debug => "DEBUG",
+        log::Level::Trace => "TRACE",
+    }
+}
+
+// Thread-local call depth for log indentation.
+thread_local! {
+    static CALL_DEPTH: Cell<usize> = const { Cell::new(0) };
+}
+
+/// RAII guard that increments call depth on creation and decrements on drop.
+/// Use at the top of a function to indent its log output relative to callers:
+/// ```rust
+/// fn my_fn() {
+///     let _s = LogScope::enter();
+///     log::info!("indented");
+/// }
+/// ```
+pub struct LogScope;
+
+impl LogScope {
+    pub fn enter() -> Self {
+        CALL_DEPTH.with(|d| d.set(d.get().saturating_add(1)));
+        Self
+    }
+}
+
+impl Drop for LogScope {
+    fn drop(&mut self) {
+        CALL_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+    }
+}
+
+fn current_indent() -> String {
+    let depth = CALL_DEPTH.with(|d| d.get());
+    "  ".repeat(depth)
+}
+
+/// Combined logger that sends logs to both logcat (on Android) and in-app UI capture.
+/// Output format follows RFC 5424: `<PRI>1 TIMESTAMP HOSTNAME APP-NAME - - - MSG`
 struct CombinedLogger {
     level_filter: Arc<RwLock<log::LevelFilter>>,
+    hostname: String,
 }
 
 impl log::Log for CombinedLogger {
@@ -48,48 +109,39 @@ impl log::Log for CombinedLogger {
             return;
         }
 
-        // Format the log message
         let level = record.level();
         let target = record.target();
         let message = format!("{}", record.args());
 
-        // Skip empty messages
         if message.trim().is_empty() {
             return;
         }
 
-        // Format the complete log line
-        let log_line = format!("[{}] {}: {}", level, target, message);
+        let severity = rfc5424_severity(level);
+        let pri = FACILITY_LOCAL0 * 8 + severity;
+        let indent = current_indent();
 
-        // Convert level to string
-        let level_str = match level {
-            log::Level::Error => "ERROR",
-            log::Level::Warn => "WARN",
-            log::Level::Info => "INFO",
-            log::Level::Debug => "DEBUG",
-            log::Level::Trace => "TRACE",
-        };
+        // RFC 5424 §6: <PRI>VERSION TIMESTAMP HOSTNAME APP-NAME PROCID MSGID STRUCTURED-DATA MSG
+        // NILVALUE ("-") used for PROCID, MSGID, STRUCTURED-DATA when not applicable.
+        let timestamp = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S%.3fZ");
+        let rfc_line = format!(
+            "<{pri}>1 {timestamp} {host} uad-shizuku - - - [{target}] {indent}{message}",
+            host = self.hostname,
+        );
 
-        // Append to global log buffer with level filtering
-        crate::uad_shizuku_app::append_log(level_str, log_line.clone());
+        let level_str = rfc5424_severity_name(level);
+        crate::uad_shizuku_app::append_log(level_str, rfc_line.clone());
 
-        // On Android, also send to logcat via android_logger
         #[cfg(target_os = "android")]
-        {
-            // Use println/eprintln as backup - android_logger redirects these to logcat
-            match level {
-                log::Level::Error => eprintln!("[{}] {}", target, message),
-                _ => println!("[{}] {}", target, message),
-            }
+        match level {
+            log::Level::Error => eprintln!("{rfc_line}"),
+            _ => println!("{rfc_line}"),
         }
 
-        // On non-Android, just print to stdout/stderr
         #[cfg(not(target_os = "android"))]
-        {
-            match level {
-                log::Level::Error => eprintln!("{}", log_line),
-                _ => println!("{}", log_line),
-            }
+        match level {
+            log::Level::Error => eprintln!("{rfc_line}"),
+            _ => println!("{rfc_line}"),
         }
     }
 
@@ -98,18 +150,20 @@ impl log::Log for CombinedLogger {
 
 static LOGGER: OnceLock<CombinedLogger> = OnceLock::new();
 
-/// Initialize the combined logger that writes to both logcat and in-app log capture
+/// Initialize the combined logger that writes to both logcat and in-app log capture.
 pub fn init_combined_logger(level_filter: log::LevelFilter) {
+    // RFC 5424 NILVALUE ("-") when hostname is unavailable.
+    let hostname = std::env::var("HOSTNAME").unwrap_or_else(|_| "-".to_string());
+
     let logger = LOGGER.get_or_init(|| CombinedLogger {
         level_filter: Arc::new(RwLock::new(level_filter)),
+        hostname,
     });
 
-    // Set as the global logger
     if log::set_logger(logger).is_ok() {
         log::set_max_level(level_filter);
     }
 
-    // On Android, also initialize android_logger as a backup
     #[cfg(target_os = "android")]
     {
         let _ = android_logger::init_once(
@@ -120,10 +174,8 @@ pub fn init_combined_logger(level_filter: log::LevelFilter) {
     }
 }
 
-/// Update the log level at runtime
+/// Update the log level filter at runtime.
 pub fn update_log_level(level: &str) {
-    eprintln!("DEBUG: update_log_level called with: {}", level);
-
     let level_filter = match level.to_uppercase().as_str() {
         "TRACE" => log::LevelFilter::Trace,
         "DEBUG" => log::LevelFilter::Debug,
@@ -133,18 +185,10 @@ pub fn update_log_level(level: &str) {
         _ => log::LevelFilter::Error,
     };
 
-    eprintln!("DEBUG: Converted to filter: {:?}", level_filter);
-
     if let Some(logger) = LOGGER.get() {
-        eprintln!("DEBUG: Logger found, updating...");
         if let Ok(mut filter) = logger.level_filter.write() {
             *filter = level_filter;
             log::set_max_level(level_filter);
-            eprintln!("DEBUG: Log level updated to {:?}", level_filter);
-        } else {
-            eprintln!("DEBUG: Failed to acquire write lock on filter");
         }
-    } else {
-        eprintln!("DEBUG: Logger not initialized yet!");
     }
 }

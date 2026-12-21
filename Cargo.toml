@@ -23,7 +23,7 @@ eframe = { version = "0.33", default-features = false, features = [
     "glow",
 ] }
 egui_extras = { version = "0.33", default-features = false, features = ["image", "all_loaders"] }
-egui-material3 = { git = "https://github.com/nikescar/egui-material3/", default-features = false }
+egui-material3 = { git = "https://github.com/nikescar/egui-material3/", branch = "0.33", default-features = false }
 
 [patch.crates-io]
 resvg = { git = "https://github.com/nikescar/resvg" }

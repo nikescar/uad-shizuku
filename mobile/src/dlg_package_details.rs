@@ -2,8 +2,9 @@ use crate::adb::PackageFingerprint;
 pub use crate::dlg_package_details_stt::*;
 use crate::shared_store_stt::get_shared_store;
 use crate::uad_shizuku_app::UadNgLists;
+use crate::viewmodel::ViewModelState;
 use eframe::egui;
-use egui_material3::{tabs_primary, MaterialButton};
+use egui_material3::{tabs_primary, FullScreenDialog};
 
 impl DlgPackageDetails {
     pub fn new() -> Self {
@@ -25,6 +26,7 @@ impl DlgPackageDetails {
         ctx: &egui::Context,
         installed_packages: &[PackageFingerprint],
         uad_ng_lists: &Option<UadNgLists>,
+        vm_state: Option<&ViewModelState>,
     ) {
         if !self.open {
             return;
@@ -37,6 +39,7 @@ impl DlgPackageDetails {
         let Some(package) = installed_packages.get(pkg_idx) else {
             return;
         };
+        let _s = crate::log_capture::LogScope::enter();
 
         let pkg_id = &package.pkg;
         let store = get_shared_store();
@@ -46,45 +49,27 @@ impl DlgPackageDetails {
             .as_ref()
             .and_then(|lists| lists.apps.get(pkg_id))
             .is_some();
-        let has_googleplay = store.get_cached_google_play_app(pkg_id).is_some();
-        let has_fdroid = store.get_cached_fdroid_app(pkg_id).is_some();
-        let has_apkmirror = store.get_cached_apkmirror_app(pkg_id).is_some();
-        let has_virustotal = {
-            let vt_state = store.get_vt_scanner_state();
-            vt_state
-                .and_then(|state| state.lock().ok().and_then(|s| s.get(pkg_id).cloned()))
-                .is_some()
-        };
-        let has_hybridanalysis = {
-            let ha_state = store.get_ha_scanner_state();
-            ha_state
-                .and_then(|state| state.lock().ok().and_then(|s| s.get(pkg_id).cloned()))
-                .is_some()
-        };
+        let has_googleplay = vm_state
+            .map(|s| s.cached_metadata.get_google_play(pkg_id).is_some())
+            .unwrap_or_else(|| store.get_cached_google_play_app(pkg_id).is_some());
+        let has_fdroid = vm_state
+            .map(|s| s.cached_metadata.get_fdroid(pkg_id).is_some())
+            .unwrap_or_else(|| store.get_cached_fdroid_app(pkg_id).is_some());
+        let has_apkmirror = vm_state
+            .map(|s| s.cached_metadata.get_apkmirror(pkg_id).is_some())
+            .unwrap_or_else(|| store.get_cached_apkmirror_app(pkg_id).is_some());
+        let has_virustotal = vm_state
+            .and_then(|s| s.vt_scanner_state.as_ref())
+            .and_then(|state| state.lock().ok().and_then(|s| s.get(pkg_id).cloned()))
+            .is_some();
+        let has_hybridanalysis = vm_state
+            .and_then(|s| s.ha_scanner_state.as_ref())
+            .and_then(|state| state.lock().ok().and_then(|s| s.get(pkg_id).cloned()))
+            .is_some();
 
-        let mut close_clicked = false;
-
-        egui::Window::new(format!("Package Details: {}", pkg_id))
-            .id(egui::Id::new("package_details_window"))
-            .title_bar(true)
-            .resizable(false)
-            .collapsible(false)
-            .scroll([false, false])
-            .fixed_size([ctx.screen_rect().width(), ctx.screen_rect().height()])
-            .default_pos([0.0, 0.0])
-            .show(ctx, |ui| {
-                // Top-right close button
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    if ui
-                        .add(egui_material3::MaterialButton::filled("✕"))
-                        .clicked()
-                    {
-                        close_clicked = true;
-                    }
-                });
-
-                ui.add_space(8.0);
-
+        let mut open = self.open;
+        FullScreenDialog::new(egui::Id::new("package_details_window"), pkg_id.as_str(), &mut open)
+            .show(ctx, |ui, _open| {
                 // Build tab labels dynamically
                 let mut tabs = tabs_primary(&mut self.selected_tab)
                     .id_salt("package_details_tabs")
@@ -187,30 +172,17 @@ impl DlgPackageDetails {
                     .show(ui, |ui| match selected_tab_type {
                         "pkg" => self.render_pkg_tab(ui, package),
                         "uad" => self.render_uad_tab(ui, pkg_id, uad_ng_lists),
-                        "googleplay" => self.render_googleplay_tab(ui, pkg_id),
-                        "fdroid" => self.render_fdroid_tab(ui, pkg_id),
-                        "apkmirror" => self.render_apkmirror_tab(ui, pkg_id),
-                        "virustotal" => self.render_virustotal_tab(ui, pkg_id),
-                        "hybridanalysis" => self.render_hybridanalysis_tab(ui, pkg_id),
+                        "googleplay" => self.render_googleplay_tab(ui, pkg_id, vm_state),
+                        "fdroid" => self.render_fdroid_tab(ui, pkg_id, vm_state),
+                        "apkmirror" => self.render_apkmirror_tab(ui, pkg_id, vm_state),
+                        "virustotal" => self.render_virustotal_tab(ui, pkg_id, vm_state),
+                        "hybridanalysis" => self.render_hybridanalysis_tab(ui, pkg_id, vm_state),
                         _ => {}
                     });
 
                 ui.add_space(8.0);
-
-                // Add close button
-                ui.horizontal(|ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add(MaterialButton::filled("Close")).clicked() {
-                            close_clicked = true;
-                        }
-                    });
-                });
             });
-
-        // Handle close button click
-        if close_clicked {
-            self.close();
-        }
+        self.open = open;
     }
 
     fn render_pkg_tab(&self, ui: &mut egui::Ui, package: &PackageFingerprint) {
@@ -413,9 +385,17 @@ impl DlgPackageDetails {
         }
     }
 
-    fn render_googleplay_tab(&self, ui: &mut egui::Ui, pkg_id: &str) {
+    fn render_googleplay_tab(
+        &self,
+        ui: &mut egui::Ui,
+        pkg_id: &str,
+        vm_state: Option<&ViewModelState>,
+    ) {
         let store = get_shared_store();
-        let app = store.get_cached_google_play_app(pkg_id);
+        let app = vm_state
+            .and_then(|s| s.cached_metadata.get_google_play(pkg_id))
+            .cloned()
+            .or_else(|| store.get_cached_google_play_app(pkg_id));
         let texture = store.get_google_play_texture(pkg_id);
 
         if let Some(app) = app {
@@ -479,9 +459,17 @@ impl DlgPackageDetails {
         }
     }
 
-    fn render_fdroid_tab(&self, ui: &mut egui::Ui, pkg_id: &str) {
+    fn render_fdroid_tab(
+        &self,
+        ui: &mut egui::Ui,
+        pkg_id: &str,
+        vm_state: Option<&ViewModelState>,
+    ) {
         let store = get_shared_store();
-        let app = store.get_cached_fdroid_app(pkg_id);
+        let app = vm_state
+            .and_then(|s| s.cached_metadata.get_fdroid(pkg_id))
+            .cloned()
+            .or_else(|| store.get_cached_fdroid_app(pkg_id));
         let texture = store.get_fdroid_texture(pkg_id);
 
         if let Some(app) = app {
@@ -545,9 +533,17 @@ impl DlgPackageDetails {
         }
     }
 
-    fn render_apkmirror_tab(&self, ui: &mut egui::Ui, pkg_id: &str) {
+    fn render_apkmirror_tab(
+        &self,
+        ui: &mut egui::Ui,
+        pkg_id: &str,
+        vm_state: Option<&ViewModelState>,
+    ) {
         let store = get_shared_store();
-        let app = store.get_cached_apkmirror_app(pkg_id);
+        let app = vm_state
+            .and_then(|s| s.cached_metadata.get_apkmirror(pkg_id))
+            .cloned()
+            .or_else(|| store.get_cached_apkmirror_app(pkg_id));
         let texture = store.get_apkmirror_texture(pkg_id);
 
         if let Some(app) = app {
@@ -598,9 +594,13 @@ impl DlgPackageDetails {
         }
     }
 
-    fn render_virustotal_tab(&self, ui: &mut egui::Ui, pkg_id: &str) {
-        let store = get_shared_store();
-        let vt_state = store.get_vt_scanner_state();
+    fn render_virustotal_tab(
+        &self,
+        ui: &mut egui::Ui,
+        pkg_id: &str,
+        vm_state: Option<&ViewModelState>,
+    ) {
+        let vt_state = vm_state.and_then(|s| s.vt_scanner_state.as_ref().cloned());
 
         if let Some(state) = vt_state {
             if let Ok(scanner_state) = state.lock() {
@@ -692,9 +692,13 @@ impl DlgPackageDetails {
         ui.label("No VirusTotal scan results available for this package");
     }
 
-    fn render_hybridanalysis_tab(&self, ui: &mut egui::Ui, pkg_id: &str) {
-        let store = get_shared_store();
-        let ha_state = store.get_ha_scanner_state();
+    fn render_hybridanalysis_tab(
+        &self,
+        ui: &mut egui::Ui,
+        pkg_id: &str,
+        vm_state: Option<&ViewModelState>,
+    ) {
+        let ha_state = vm_state.and_then(|s| s.ha_scanner_state.as_ref().cloned());
 
         if let Some(state) = ha_state {
             if let Ok(scanner_state) = state.lock() {

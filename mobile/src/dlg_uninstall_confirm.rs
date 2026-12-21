@@ -39,7 +39,7 @@ impl DlgUninstallConfirm {
         let title = tr!("uninstall-confirm-title");
 
         dialog("uninstall_confirm_dialog", &title, &mut self.open)
-            .content(|ui| {
+            .content(|ui, _open| {
                 ui.set_width(300.0);
                 if count == 1 {
                     ui.label(tr!("uninstall-confirm-single", { name: self.packages[0].clone() }));

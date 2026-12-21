@@ -20,7 +20,7 @@ use crate::material_symbol_icons::{
     ICON_DELETE, ICON_INFO, ICON_REFRESH, ICON_TOGGLE_OFF, ICON_TOGGLE_ON,
 };
 use crate::uad_shizuku_app::UadNgLists;
-use egui_material3::icon_button_standard;
+use egui_material3::{icon_button_standard, MaterialCheckbox};
 
 /// Row height for table entries (56.0px for desktop with icons)
 const ROW_HEIGHT: f32 = 56.0;
@@ -104,7 +104,7 @@ pub fn render_package_table(
                 // Column 1: Checkbox
                 row.col(|ui| {
                     let mut is_selected = selected_packages.contains(&package.pkg);
-                    if ui.checkbox(&mut is_selected, "").changed() {
+                    if ui.add(MaterialCheckbox::new(&mut is_selected, "")).changed() {
                         if is_selected {
                             selected_packages.insert(package.pkg.clone());
                         } else {

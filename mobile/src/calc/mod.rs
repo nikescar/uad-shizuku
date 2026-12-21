@@ -790,3 +790,20 @@ pub fn handle_package_loading_result(app: &mut UadShizukuApp) {
         }
     }
 }
+
+// Submodules (each calc_*.rs lives here; root shims keep old crate paths valid)
+pub mod androidpackage;
+pub mod apkmirror;
+pub mod apkmirror_stt;
+pub mod fdroid;
+pub mod fdroid_stt;
+pub mod googleplay;
+pub mod googleplay_stt;
+pub mod hybridanalysis;
+pub mod hybridanalysis_stt;
+pub mod izzyrisk;
+pub mod stalkerware;
+pub mod stalkerware_stt;
+pub mod uad_lists;
+pub mod virustotal;
+pub mod virustotal_stt;
